@@ -1,8 +1,0 @@
-pyproject.toml
-src/pitstrat/__init__.py
-src/pitstrat/fetch.py
-src/pitstrat.egg-info/PKG-INFO
-src/pitstrat.egg-info/SOURCES.txt
-src/pitstrat.egg-info/dependency_links.txt
-src/pitstrat.egg-info/requires.txt
-src/pitstrat.egg-info/top_level.txt

@@ -19,6 +19,7 @@ from pitstrat.fetch import RAW
 
 PROCESSED = RAW.parent / "processed"
 HORIZON = 3
+KNOWN_AFTER_S = 20.0  # live predictions are published this long after a driver's lap ends
 DRY = {"SOFT", "MEDIUM", "HARD"}
 
 
@@ -60,26 +61,30 @@ def stint_starts(
 # --- race control ---------------------------------------------------------
 
 
-def neutralised_laps(race_control: list[dict]) -> dict[int, str]:
-    """Lap -> "SC" / "VSC" / "RED" for laps run under neutralisation."""
-    events = sorted(
-        (r for r in race_control if r.get("lap_number") is not None),
-        key=lambda r: r["date"],
-    )
-    out: dict[int, str] = {}
+SC_TAIL_LAPS = 1.0  # "SAFETY CAR IN THIS LAP": the field is neutralised for one more lap
+VSC_TAIL_S = 15.0  # "VSC ENDING": racing resumes 10-15 s later
+RANK = {"": 0, "VSC": 1, "SC": 2, "RED": 3}
+
+
+def neutral_periods(race_control: list[dict], lap_s) -> list[tuple[pd.Timestamp, pd.Timestamp, str]]:
+    """(start, end, "SC" / "VSC" / "RED") from race control message times.
+
+    Times, not lap numbers: a message's lap number is the LEADER's lap, so
+    lap-number logic marks a whole lap as neutralised for drivers who had
+    finished it before the safety car came out, which leaks the safety car
+    into their end-of-lap features.
+    """
+    events = sorted((r for r in race_control if r.get("date")), key=lambda r: r["date"])
+    # lap_s: a typical lap time, or a function of time giving the typical
+    # lap time known at that moment (live, later laps are not known yet).
+    lap_at = lap_s if callable(lap_s) else (lambda _t: lap_s)
+    out: list[tuple[pd.Timestamp, pd.Timestamp, str]] = []
     status: str | None = None
-    start = 0
-
-    def close(end: int) -> None:
-        # A stronger state already recorded on a lap wins (SC over VSC).
-        rank = {"VSC": 1, "SC": 2, "RED": 3}
-        for lap in range(start, end + 1):
-            if rank[status] > rank.get(out.get(lap, ""), 0):
-                out[lap] = status
-
+    start = None
     for r in events:
         msg = (r.get("message") or "").upper()
-        lap = int(r["lap_number"])
+        t = pd.Timestamp(r["date"])
+        t = t.tz_localize("UTC") if t.tzinfo is None else t
         # Race control wrote "VIRTUAL SAFETY CAR DEPLOYED" until 2025 and
         # "VSC DEPLOYED" in 2026.
         if "VIRTUAL SAFETY CAR DEPLOYED" in msg or "VSC DEPLOYED" in msg:
@@ -88,29 +93,44 @@ def neutralised_laps(race_control: list[dict]) -> dict[int, str]:
             new = "SC"
         elif "RED FLAG" in msg or r.get("flag") == "RED":
             new = "RED"
-        elif (
-            "ENDING" in msg
-            or "IN THIS LAP" in msg
-            or (status == "RED" and ("SESSION STARTED" in msg or "SESSION RESUMED" in msg or msg == "TRACK CLEAR"))
-        ):
-            if status:
-                close(lap)
+        elif status and "IN THIS LAP" in msg:
+            out.append((start, t + pd.Timedelta(seconds=SC_TAIL_LAPS * lap_at(t)), status))
+            status = None
+            continue
+        elif status and "ENDING" in msg:
+            out.append((start, t + pd.Timedelta(seconds=VSC_TAIL_S), status))
+            status = None
+            continue
+        elif status == "RED" and ("SESSION STARTED" in msg or "SESSION RESUMED" in msg or msg == "TRACK CLEAR"):
+            out.append((start, t, status))
             status = None
             continue
         else:
             continue
         if status:
-            close(lap)
-        status, start = new, lap
+            out.append((start, t, status))
+        status, start = new, t
     if status:
-        close(start)
+        out.append((start, start + pd.Timedelta(seconds=lap_at(start)), status))
+    return out
+
+
+def neutral_by_lap(date_start: pd.Series, lap_end: pd.Series, periods) -> pd.Series:
+    """Strongest neutralisation that overlapped each driver's own lap."""
+    out = pd.Series("", index=date_start.index, dtype=object)
+    for start, end, kind in periods:
+        hit = (date_start < end) & (lap_end > start)
+        stronger = out.map(RANK) < RANK[kind]
+        out[hit & stronger] = kind
     return out
 
 
 # --- per race -------------------------------------------------------------
 
 
-def build_race(session: dict) -> pd.DataFrame:
+def build_race(session: dict, race_laps: int | None = None) -> pd.DataFrame:
+    """race_laps: the scheduled distance. Taken from the results when not
+    given; live, there are no results yet."""
     sk = session["session_key"]
     laps = pd.DataFrame(_load("laps", sk))
     if laps.empty:
@@ -123,9 +143,10 @@ def build_race(session: dict) -> pd.DataFrame:
     weather = pd.DataFrame(_load("weather", sk))
     results = pd.DataFrame(_load("session_result", sk))
     drivers = pd.DataFrame(_load("drivers", sk))
-    neutral = neutralised_laps(_load("race_control", sk))
+    race_control = _load("race_control", sk)
 
-    race_laps = int(results["number_of_laps"].max()) if not results.empty else int(laps["lap_number"].max())
+    if race_laps is None:
+        race_laps = int(results["number_of_laps"].max()) if not results.empty else int(laps["lap_number"].max())
 
     rows = []
     stint_source = {}
@@ -168,17 +189,35 @@ def build_race(session: dict) -> pd.DataFrame:
     df = df.sort_values(["lap_number", "position"])
     t = (df["lap_end_time"] - pd.Timestamp("1970-01-01", tz="UTC")).dt.total_seconds()
     df["gap_ahead"] = t - t.groupby(df["lap_number"]).shift(1)
-    df["gap_behind"] = t.groupby(df["lap_number"]).shift(-1) - t
+    gap_behind = t.groupby(df["lap_number"]).shift(-1) - t
+    # The car behind is only seen once it crosses the line. Live predictions
+    # go out KNOWN_AFTER_S after a driver's lap ends, so anything later than
+    # that is unknown there and must be unknown here too.
+    behind_known = gap_behind <= KNOWN_AFTER_S
+    df["gap_behind"] = gap_behind.where(behind_known, KNOWN_AFTER_S)
 
-    # Did the car directly ahead / behind / anyone within 3 places pit this lap?
     pit_by_pos = df.set_index(["lap_number", "position"])["pit_in"]
     ahead_key = list(zip(df["lap_number"], df["position"] - 1))
     behind_key = list(zip(df["lap_number"], df["position"] + 1))
     df["ahead_pitted"] = pit_by_pos.reindex(ahead_key).fillna(False).to_numpy().astype(bool)
-    df["behind_pitted"] = pit_by_pos.reindex(behind_key).fillna(False).to_numpy().astype(bool)
-    df["field_pitted"] = df.groupby("lap_number")["pit_in"].transform("sum") - df["pit_in"].astype(int)
+    df["behind_pitted"] = pit_by_pos.reindex(behind_key).fillna(False).to_numpy().astype(bool) & behind_known.to_numpy()
 
-    df["neutral"] = df["lap_number"].map(lambda l: neutral.get(l, ""))
+    # Stops by other cars that this driver could know about at the end of the
+    # lap: the rival's in-lap ended (it crossed the line in the pit lane)
+    # within the last lap-time / 3 lap-times. Counting by lap number instead
+    # would include cars behind that pit AFTER this driver finished the lap.
+    # Windows use the driver's own lap that just ended, known at that moment.
+    own_lap = df["lap_duration"].fillna(90.0).clip(60.0, 200.0).to_numpy()
+    df["field_pitted"] = _stops_in_window(df, t, own_lap)
+    df["field_pitted_3"] = _stops_in_window(df, t, 3 * own_lap)
+
+    ended = df[["lap_end_time", "lap_duration"]].dropna().sort_values("lap_end_time")
+
+    def lap_so_far(when: pd.Timestamp) -> float:
+        done = ended.loc[ended["lap_end_time"] <= when, "lap_duration"]
+        return float(done.median()) if len(done) else 90.0
+
+    df["neutral"] = neutral_by_lap(df["date_start"], df["lap_end_time"], neutral_periods(race_control, lap_so_far))
     df["laps_left"] = race_laps - df["lap_number"]
     df["race_laps"] = race_laps
 
@@ -214,6 +253,22 @@ def build_race(session: dict) -> pd.DataFrame:
         df["driver"] = df["driver_number"].map(drivers.set_index("driver_number")["name_acronym"])
         df["team"] = df["driver_number"].map(drivers.set_index("driver_number")["team_name"])
     return df
+
+
+def _stops_in_window(df: pd.DataFrame, t: pd.Series, window_s) -> np.ndarray:
+    """Other drivers' stops (in-lap end times) in (t - window, t] for each row."""
+    stops = df["pit_in"].to_numpy(dtype=bool)
+    st = np.sort(t.to_numpy()[stops])
+    tt = t.to_numpy()
+    window_s = np.broadcast_to(np.asarray(window_s, dtype=float), tt.shape)
+    total = np.searchsorted(st, tt, side="right") - np.searchsorted(st, tt - window_s, side="right")
+    own = np.zeros(len(df), dtype=int)
+    drv = df["driver_number"].to_numpy()
+    for d in np.unique(drv[stops]):
+        rows = drv == d
+        mine = np.sort(tt[rows & stops])
+        own[rows] = np.searchsorted(mine, tt[rows], side="right") - np.searchsorted(mine, tt[rows] - window_s[rows], side="right")
+    return total - own
 
 
 def _laps_to_next_pit(df: pd.DataFrame) -> pd.Series:

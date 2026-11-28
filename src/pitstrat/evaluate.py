@@ -258,7 +258,14 @@ def report_sc(df: pd.DataFrame, test_years, train_years, out: dict) -> pd.DataFr
                 f"  {label:<4} n={mask.sum():>4} boxed={y[mask].mean():.0%}  "
                 + "  ".join(f"{k} pr_auc={average_precision_score(y[mask], p[mask]):.3f}" for k, p in preds.items() if k != "rate")
             )
-    out["safety_car"] = {"deployments": n_ev, "decisions": int(len(test)), "boxed_rate": float(y.mean()), "metrics": table.to_dict(orient="index")}
+    out["safety_car"] = {
+        "deployments": n_ev,
+        "decisions": int(len(test)),
+        "boxed_rate": float(y.mean()),
+        "metrics": table.to_dict(orient="index"),
+        "model_pr_auc_ci95": [lo, hi],
+        "model_minus_rule_pr_auc_ci95": [dlo, dhi],
+    }
     return test.assign(p_box=preds["model"])
 
 

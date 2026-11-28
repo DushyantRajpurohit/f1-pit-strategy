@@ -1,7 +1,7 @@
 {
   "split": "test",
   "three_lap": {
-    "threshold": 0.4,
+    "threshold": 0.49000000000000005,
     "c_miss": 4.0,
     "metrics": {
       "rate": {
@@ -9,99 +9,99 @@
         "roc_auc": 0.5,
         "brier": 0.08792429634638632,
         "log_loss": 0.3195103259046532,
-        "pr_auc_planned": 0.057776631416043334,
+        "pr_auc_planned": 0.04836748871135811,
         "stops_called": NaN,
         "laps_warning": NaN,
         "alarm_precision": NaN,
         "alarms_per_driver_race": NaN
       },
       "stint": {
-        "pr_auc": 0.1848382374581613,
-        "roc_auc": 0.6685208415646752,
-        "brier": 0.08526369502414365,
-        "log_loss": 0.305540407498666,
-        "pr_auc_planned": 0.14996860160474554,
-        "stops_called": 0.030197444831591175,
-        "laps_warning": 2.576923076923077,
-        "alarm_precision": 0.256198347107438,
-        "alarms_per_driver_race": 0.5377777777777778
+        "pr_auc": 0.18431359060598054,
+        "roc_auc": 0.6699802304976448,
+        "brier": 0.08515318568749707,
+        "log_loss": 0.3048139462669153,
+        "pr_auc_planned": 0.1236992414645867,
+        "stops_called": 0.03368176538908246,
+        "laps_warning": 2.793103448275862,
+        "alarm_precision": 0.25,
+        "alarms_per_driver_race": 0.6755555555555556
       },
       "follow": {
-        "pr_auc": 0.15859926570286567,
-        "roc_auc": 0.6355777664758463,
-        "brier": 0.0856091437603969,
-        "log_loss": 0.3072512355853363,
-        "pr_auc_planned": 0.0811450502675394,
-        "stops_called": 0.0975609756097561,
-        "laps_warning": 1.5357142857142858,
-        "alarm_precision": 0.281437125748503,
-        "alarms_per_driver_race": 0.7422222222222222
+        "pr_auc": 0.12290302481631636,
+        "roc_auc": 0.5884712636038124,
+        "brier": 0.08784617635367584,
+        "log_loss": 0.31705052994158694,
+        "pr_auc_planned": 0.0674008341311986,
+        "stops_called": 0.03716608594657375,
+        "laps_warning": 1.8125,
+        "alarm_precision": 0.15555555555555556,
+        "alarms_per_driver_race": 0.4
       },
       "model": {
-        "pr_auc": 0.2845090736236865,
-        "roc_auc": 0.7596419410666028,
-        "brier": 0.07958404124714974,
-        "log_loss": 0.2872054486184655,
-        "pr_auc_planned": 0.22927931986554456,
-        "stops_called": 0.29036004645760743,
-        "laps_warning": 2.12,
-        "alarm_precision": 0.4205794205794206,
-        "alarms_per_driver_race": 2.2244444444444444
+        "pr_auc": 0.2496216956156423,
+        "roc_auc": 0.7484523919256655,
+        "brier": 0.0818586520647633,
+        "log_loss": 0.2939565863063018,
+        "pr_auc_planned": 0.20721889395093793,
+        "stops_called": 0.11498257839721254,
+        "laps_warning": 1.97979797979798,
+        "alarm_precision": 0.35784313725490197,
+        "alarms_per_driver_race": 0.9066666666666666
       }
     },
     "called_by_kind": {
       "safety_car": {
-        "stops": 290,
-        "stint": 0.027586206896551724,
-        "follow": 0.23103448275862068,
-        "model": 0.30689655172413793
+        "stops": 371,
+        "stint": 0.0431266846361186,
+        "follow": 0.05660377358490566,
+        "model": 0.07816711590296496
       },
       "weather": {
         "stops": 57,
         "stint": 0.0,
-        "follow": 0.21052631578947367,
-        "model": 0.3157894736842105
+        "follow": 0.05263157894736842,
+        "model": 0.10526315789473684
       },
       "early": {
-        "stops": 64,
-        "stint": 0.015625,
-        "follow": 0.0,
-        "model": 0.0
+        "stops": 60,
+        "stint": 0.016666666666666666,
+        "follow": 0.08333333333333333,
+        "model": 0.016666666666666666
       },
       "planned": {
-        "stops": 450,
-        "stint": 0.03777777777777778,
-        "follow": 0.011111111111111112,
-        "model": 0.31777777777777777
+        "stops": 373,
+        "stint": 0.032171581769437,
+        "follow": 0.00804289544235925,
+        "model": 0.16890080428954424
       }
     },
     "cost_ratios": {
       "miss = 2 alarms": {
-        "threshold": 0.5700000000000001,
-        "stops_called": 0.09407665505226481,
-        "laps_warning": 1.7654320987654322,
-        "alarm_precision": 0.5164319248826291,
-        "alarms_per_driver_race": 0.47333333333333333,
-        "missed": 780,
-        "false_alarms": 103
+        "threshold": 0.7100000000000001,
+        "stops_called": 0.004645760743321719,
+        "laps_warning": 2.5,
+        "alarm_precision": 0.45,
+        "alarms_per_driver_race": 0.044444444444444446,
+        "missed": 857,
+        "false_alarms": 11
       },
       "miss = 4 alarms": {
-        "threshold": 0.4,
-        "stops_called": 0.29036004645760743,
-        "laps_warning": 2.12,
-        "alarm_precision": 0.4205794205794206,
-        "alarms_per_driver_race": 2.2244444444444444,
-        "missed": 611,
-        "false_alarms": 580
+        "threshold": 0.49000000000000005,
+        "stops_called": 0.11498257839721254,
+        "laps_warning": 1.97979797979798,
+        "alarm_precision": 0.35784313725490197,
+        "alarms_per_driver_race": 0.9066666666666666,
+        "missed": 762,
+        "false_alarms": 262
       },
       "miss = 8 alarms": {
         "threshold": 0.29000000000000004,
-        "stops_called": 0.42857142857142855,
-        "laps_warning": 2.3956639566395665,
-        "alarm_precision": 0.35527544351073764,
-        "alarms_per_driver_race": 4.76,
-        "missed": 492,
-        "false_alarms": 1381
+        "stops_called": 0.3879210220673635,
+        "laps_warning": 2.4880239520958085,
+        "alarm_precision": 0.32994186046511625,
+        "alarms_per_driver_race": 4.586666666666667,
+        "missed": 527,
+        "false_alarms": 1383
       }
     }
   },
@@ -125,12 +125,20 @@
         "accuracy@0.5": 0.6598639455782312
       },
       "model": {
-        "pr_auc": 0.7248110845132018,
-        "roc_auc": 0.7679150715680396,
-        "brier": 0.19401190059229706,
-        "log_loss": 0.5754141397809616,
-        "accuracy@0.5": 0.7183673469387755
+        "pr_auc": 0.7385018581333858,
+        "roc_auc": 0.7872791845394586,
+        "brier": 0.18626232935063222,
+        "log_loss": 0.5477744588398803,
+        "accuracy@0.5": 0.7278911564625851
       }
-    }
+    },
+    "model_pr_auc_ci95": [
+      0.581053056331082,
+      0.8492004773175359
+    ],
+    "model_minus_rule_pr_auc_ci95": [
+      0.04222406679668133,
+      0.2290071926909605
+    ]
   }
 }

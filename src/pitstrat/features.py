@@ -51,6 +51,18 @@ def stint_lengths(df: pd.DataFrame) -> pd.DataFrame:
     return s[s["ended_by_pit"]]
 
 
+def _priors(stints: pd.DataFrame, session_key, date: str, circuit: str) -> list[dict]:
+    before = stints[stints["date"] < date]
+    here = before[before["circuit"] == circuit]
+    out = []
+    for c in COMPOUNDS:
+        h = here.loc[here["compound"] == c, "length"]
+        a = before.loc[before["compound"] == c, "length"]
+        val = h.median() if len(h) >= 3 else (a.median() if len(a) >= 3 else np.nan)
+        out.append({"session_key": session_key, "compound": c, "prior_stint_len": val})
+    return out
+
+
 def circuit_priors(df: pd.DataFrame) -> pd.DataFrame:
     """Median stint length per (race, compound), from earlier races only.
 
@@ -60,14 +72,13 @@ def circuit_priors(df: pd.DataFrame) -> pd.DataFrame:
     races = df[["session_key", "date", "circuit"]].drop_duplicates().sort_values("date")
     out = []
     for _, r in races.iterrows():
-        before = stints[stints["date"] < r["date"]]
-        here = before[before["circuit"] == r["circuit"]]
-        for c in COMPOUNDS:
-            h = here.loc[here["compound"] == c, "length"]
-            a = before.loc[before["compound"] == c, "length"]
-            val = h.median() if len(h) >= 3 else (a.median() if len(a) >= 3 else np.nan)
-            out.append({"session_key": r["session_key"], "compound": c, "prior_stint_len": val})
+        out += _priors(stints, r["session_key"], r["date"], r["circuit"])
     return pd.DataFrame(out)
+
+
+def priors_for(history: pd.DataFrame, session_key, date: str, circuit: str) -> pd.DataFrame:
+    """Circuit priors for a race that isn't in `history` (a live one)."""
+    return pd.DataFrame(_priors(stint_lengths(history), session_key, date, circuit))
 
 
 def _pace(df: pd.DataFrame) -> pd.DataFrame:
@@ -101,27 +112,20 @@ def _pace(df: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame({"pace_delta": delta.clip(-5, 10), "deg_slope": np.clip(slopes, -2, 2)}, index=df.index)
 
 
-def add_features(df: pd.DataFrame) -> pd.DataFrame:
+def add_features(df: pd.DataFrame, priors: pd.DataFrame | None = None) -> pd.DataFrame:
     df = df.sort_values(["session_key", "driver_number", "lap_number"]).reset_index(drop=True)
     df["compound_code"] = df["compound"].map({c: i for i, c in enumerate(COMPOUNDS)}).fillna(-1).astype(int)
-    wet = df.groupby("session_key")["compound"].transform(lambda s: s.isin(["INTERMEDIATE", "WET"]).any())
-    # The two-dry-compound rule applies only to dry races.
-    df["must_stop"] = ((df["dry_compounds_used"] < 2) & ~wet).astype(int)
+    # The two-dry-compound rule is lifted once wet tyres have been used. Only
+    # what has happened so far counts: rain at lap 40 says nothing at lap 10.
+    is_wet = df["compound"].isin(["INTERMEDIATE", "WET"]).astype(int)
+    order = df.sort_values(["session_key", "lap_end_time"]).index
+    wet_so_far = is_wet.loc[order].groupby(df.loc[order, "session_key"]).cummax().reindex(df.index)
+    df["must_stop"] = ((df["dry_compounds_used"] < 2) & (wet_so_far == 0)).astype(int)
     df["race_frac"] = df["lap_number"] / df["race_laps"]
     for c in ("gap_ahead", "gap_behind"):
         df[c] = df[c].clip(0, 60)
     for c in ("ahead_pitted", "behind_pitted"):
         df[c] = df[c].astype(int)
-
-    # Stops by anyone on this lap and the two before it.
-    per_lap = df.groupby(["session_key", "lap_number"])["pit_in"].sum().rename("field_lap")
-    roll = (
-        per_lap.groupby(level=0).rolling(3, min_periods=1).sum().droplevel(0).rename("field_pitted_3")
-    )
-    df = df.join(roll, on=["session_key", "lap_number"])
-    df["field_pitted_3"] = df["field_pitted_3"] - df.groupby(["session_key", "driver_number"])["pit_in"].transform(
-        lambda s: s.astype(int).rolling(3, min_periods=1).sum()
-    )
 
     df["neutral_now"] = df["neutral"].map({"": 0, "VSC": 1, "SC": 2, "RED": 3}).fillna(0).astype(int)
     prev = df.groupby(["session_key", "driver_number"])["neutral_now"].shift(1).fillna(0)
@@ -130,7 +134,7 @@ def add_features(df: pd.DataFrame) -> pd.DataFrame:
 
     df = df.join(_pace(df))
 
-    pri = circuit_priors(df)
+    pri = circuit_priors(df) if priors is None else priors
     df = df.merge(pri, on=["session_key", "compound"], how="left")
     df["age_vs_prior"] = df["tyre_age"] / df["prior_stint_len"]
     df = df.sort_values(["session_key", "driver_number", "lap_number"]).reset_index(drop=True)

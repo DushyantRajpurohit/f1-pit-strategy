@@ -30,42 +30,67 @@ def test_stint_starts_no_stops():
     assert build.stint_starts(1, [], [], [1]) == ([1], "pit")
 
 
-def _rc(lap, msg, flag=None, t=None):
-    return {"lap_number": lap, "message": msg, "flag": flag, "date": t or f"2024-01-01T00:{lap:02d}:00"}
+T0 = pd.Timestamp("2024-01-01T14:00:00Z")
 
 
-def test_neutralised_laps_sc_and_vsc():
+def _rc(sec, msg, flag=None):
+    return {"date": (T0 + pd.Timedelta(seconds=sec)).isoformat(), "message": msg, "flag": flag}
+
+
+def _laps(n, lap_s=100.0, offset=0.0):
+    """One driver's laps: lap k runs from offset + (k-1)*lap_s to offset + k*lap_s."""
+    start = pd.Series([T0 + pd.Timedelta(seconds=offset + lap_s * k) for k in range(n)], index=range(1, n + 1))
+    return start, start + pd.Timedelta(seconds=lap_s)
+
+
+def _neutral(rc, n=40, offset=0.0):
+    start, end = _laps(n, offset=offset)
+    return {lap: k for lap, k in build.neutral_by_lap(start, end, build.neutral_periods(rc, 100.0)).items() if k}
+
+
+def test_neutral_sc_and_vsc():
     rc = [
-        _rc(1, "GREEN LIGHT - PIT EXIT OPEN", "GREEN"),
-        _rc(10, "SAFETY CAR DEPLOYED"),
-        _rc(13, "SAFETY CAR IN THIS LAP"),
-        _rc(30, "VIRTUAL SAFETY CAR DEPLOYED"),
-        _rc(31, "VIRTUAL SAFETY CAR ENDING"),
+        _rc(0, "GREEN LIGHT - PIT EXIT OPEN", "GREEN"),
+        _rc(950, "SAFETY CAR DEPLOYED"),  # during lap 10
+        _rc(1250, "SAFETY CAR IN THIS LAP"),  # lap 13; neutral through lap 14
+        _rc(2950, "VIRTUAL SAFETY CAR DEPLOYED"),  # lap 30
+        _rc(3020, "VIRTUAL SAFETY CAR ENDING"),  # lap 31, +15 s
     ]
-    assert build.neutralised_laps(rc) == {10: "SC", 11: "SC", 12: "SC", 13: "SC", 30: "VSC", 31: "VSC"}
+    assert _neutral(rc) == {10: "SC", 11: "SC", 12: "SC", 13: "SC", 14: "SC", 30: "VSC", 31: "VSC"}
 
 
-def test_neutralised_laps_vsc_upgraded_to_sc():
+def test_neutral_uses_each_drivers_own_lap():
+    # The SC comes out 950 s in. A driver 60 s down the road finished their
+    # lap 9 at 960 s, so for them it lands on lap 9, not lap 10 - and a
+    # driver who finished lap 10 at 1000 s had it on lap 10.
+    rc = [_rc(950, "SAFETY CAR DEPLOYED"), _rc(1250, "SAFETY CAR IN THIS LAP")]
+    assert 9 not in _neutral(rc, offset=0.0) and _neutral(rc)[10] == "SC"
+    assert _neutral(rc, offset=60.0)[9] == "SC"
+    # The leak this fixes: a car whose lap 10 ended at 945 s, before the SC,
+    # must not see it on lap 10 (lap-number logic said it did).
+    early = _neutral(rc, offset=-55.0)
+    assert 10 not in early and early[11] == "SC"
+
+
+def test_neutral_vsc_upgraded_to_sc():
+    rc = [_rc(450, "VIRTUAL SAFETY CAR DEPLOYED"), _rc(550, "SAFETY CAR DEPLOYED"), _rc(750, "SAFETY CAR IN THIS LAP")]
+    assert _neutral(rc) == {5: "VSC", 6: "SC", 7: "SC", 8: "SC", 9: "SC"}
+
+
+def test_neutral_red_flag_until_restart():
+    # Suzuka 2024: red flag on lap 1, standing restart later. A green "pit
+    # exit open" light under the red flag must not end it.
     rc = [
-        _rc(5, "VIRTUAL SAFETY CAR DEPLOYED"),
-        _rc(6, "SAFETY CAR DEPLOYED"),
-        _rc(8, "SAFETY CAR IN THIS LAP"),
+        _rc(60, "RED FLAG", "RED"),
+        _rc(120, "GREEN LIGHT - PIT EXIT OPEN", "GREEN"),
+        _rc(150, "TRACK CLEAR", "CLEAR"),
     ]
-    assert build.neutralised_laps(rc) == {5: "VSC", 6: "SC", 7: "SC", 8: "SC"}
+    assert _neutral(rc) == {1: "RED", 2: "RED"}
 
 
-def test_neutralised_laps_red_flag_until_green():
-    # Suzuka 2024: red flag on lap 1, standing restart on lap 2. A green
-    # "pit exit open" light under the red flag must not end it.
-    rc = [
-        _rc(1, "RED FLAG", "RED", "2024-01-01T00:01:00"),
-        _rc(1, "GREEN LIGHT - PIT EXIT OPEN", "GREEN", "2024-01-01T00:02:00"),
-        _rc(2, "TRACK CLEAR", "CLEAR", "2024-01-01T00:20:00"),
-        _rc(2, "SESSION STARTED", None, "2024-01-01T00:21:00"),
-        _rc(9, "VIRTUAL SAFETY CAR DEPLOYED", None, "2024-01-01T00:40:00"),
-    ]
-    out = build.neutralised_laps(rc)
-    assert out[1] == "RED" and out[2] == "RED" and 3 not in out
+def test_neutral_2026_vsc_wording():
+    rc = [_rc(1150, "VSC DEPLOYED"), _rc(1230, "VSC ENDING")]
+    assert _neutral(rc) == {12: "VSC", 13: "VSC"}
 
 
 @pytest.fixture
@@ -137,9 +162,18 @@ def test_build_race_positions_after_stop(tiny_race):
     assert tiny_race.loc[(1, 3), "position"] == 1
     assert tiny_race.loc[(1, 4), "position"] == 2
     assert tiny_race.loc[(2, 4), "ahead_pitted"] == False  # noqa: E712
-    assert tiny_race.loc[(2, 4), "behind_pitted"] == True  # noqa: E712
+    # Driver 1 comes out of the pits 23.5 s behind: more than the 20 s a live
+    # prediction waits, so driver 2's lap-4 row can't know about that stop.
+    assert tiny_race.loc[(2, 4), "behind_pitted"] == False  # noqa: E712
+    assert tiny_race.loc[(2, 4), "gap_behind"] == build.KNOWN_AFTER_S
 
 
-def test_neutralised_laps_2026_vsc_wording():
-    rc = [_rc(12, "VSC DEPLOYED"), _rc(13, "VSC ENDING")]
-    assert build.neutralised_laps(rc) == {12: "VSC", 13: "VSC"}
+def test_field_pitted_counts_only_stops_already_made(tiny_race):
+    # Driver 2 finished lap 4 before driver 1's in-lap ended, so the stop
+    # isn't in driver 2's lap-4 count (by lap number it would be)...
+    assert tiny_race.loc[(2, 4), "field_pitted"] == 0
+    # ...but it is one lap later, and in the 3-lap count for a while.
+    assert tiny_race.loc[(2, 5), "field_pitted"] == 1
+    assert tiny_race.loc[(2, 6), "field_pitted_3"] == 1
+    # A driver's own stop never counts.
+    assert tiny_race.loc[(1, 5), "field_pitted"] == 0

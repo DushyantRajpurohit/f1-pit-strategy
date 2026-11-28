@@ -1,0 +1,12 @@
+Metadata-Version: 2.4
+Name: pitstrat
+Version: 0.1.0
+Summary: Predicting F1 pit stops from OpenF1 timing data, measured against simple baselines
+Requires-Python: >=3.11
+Requires-Dist: pandas>=2.2
+Requires-Dist: pyarrow>=15
+Requires-Dist: requests>=2.31
+Requires-Dist: lightgbm>=4.3
+Requires-Dist: scikit-learn>=1.4
+Provides-Extra: dev
+Requires-Dist: pytest>=8; extra == "dev"

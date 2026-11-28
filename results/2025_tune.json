@@ -1,0 +1,136 @@
+{
+  "split": "tune",
+  "three_lap": {
+    "threshold": 0.4,
+    "c_miss": 4.0,
+    "metrics": {
+      "rate": {
+        "pr_auc": 0.08467632850241547,
+        "roc_auc": 0.5,
+        "brier": 0.0775850818286206,
+        "log_loss": 0.2905232630366599,
+        "pr_auc_planned": 0.05948693511238186,
+        "stops_called": NaN,
+        "laps_warning": NaN,
+        "alarm_precision": NaN,
+        "alarms_per_driver_race": NaN
+      },
+      "stint": {
+        "pr_auc": 0.20293196807778474,
+        "roc_auc": 0.7258653724672897,
+        "brier": 0.07304726849587867,
+        "log_loss": 0.26510230676355045,
+        "pr_auc_planned": 0.2100482333512771,
+        "stops_called": 0.016928657799274487,
+        "laps_warning": 2.4285714285714284,
+        "alarm_precision": 0.3953488372093023,
+        "alarms_per_driver_race": 0.18494623655913978
+      },
+      "follow": {
+        "pr_auc": 0.13641271673142918,
+        "roc_auc": 0.6069956850856373,
+        "brier": 0.07585603123558457,
+        "log_loss": 0.2815867368523685,
+        "pr_auc_planned": 0.08108541178241102,
+        "stops_called": 0.1185006045949214,
+        "laps_warning": 1.6122448979591837,
+        "alarm_precision": 0.39069767441860465,
+        "alarms_per_driver_race": 0.46236559139784944
+      },
+      "model": {
+        "pr_auc": 0.29178805378671846,
+        "roc_auc": 0.8035341489662574,
+        "brier": 0.06879136884614907,
+        "log_loss": 0.24417470735110455,
+        "pr_auc_planned": 0.29301856162393225,
+        "stops_called": 0.3143893591293833,
+        "laps_warning": 2.15,
+        "alarm_precision": 0.41154903758020167,
+        "alarms_per_driver_race": 2.346236559139785
+      }
+    },
+    "called_by_kind": {
+      "safety_car": {
+        "stops": 230,
+        "stint": 0.0,
+        "follow": 0.3391304347826087,
+        "model": 0.21304347826086956
+      },
+      "weather": {
+        "stops": 57,
+        "stint": 0.0,
+        "follow": 0.2807017543859649,
+        "model": 0.05263157894736842
+      },
+      "early": {
+        "stops": 39,
+        "stint": 0.0,
+        "follow": 0.0,
+        "model": 0.0
+      },
+      "planned": {
+        "stops": 501,
+        "stint": 0.027944111776447105,
+        "follow": 0.007984031936127744,
+        "model": 0.4151696606786427
+      }
+    },
+    "cost_ratios": {
+      "miss = 2 alarms": {
+        "threshold": 0.5700000000000001,
+        "stops_called": 0.11729141475211609,
+        "laps_warning": 2.0103092783505154,
+        "alarm_precision": 0.48771929824561405,
+        "alarms_per_driver_race": 0.6129032258064516,
+        "missed": 730,
+        "false_alarms": 146
+      },
+      "miss = 4 alarms": {
+        "threshold": 0.4,
+        "stops_called": 0.3143893591293833,
+        "laps_warning": 2.15,
+        "alarm_precision": 0.41154903758020167,
+        "alarms_per_driver_race": 2.346236559139785,
+        "missed": 567,
+        "false_alarms": 642
+      },
+      "miss = 8 alarms": {
+        "threshold": 0.29000000000000004,
+        "stops_called": 0.46795646916565903,
+        "laps_warning": 2.248062015503876,
+        "alarm_precision": 0.3398838767306833,
+        "alarms_per_driver_race": 4.815053763440861,
+        "missed": 440,
+        "false_alarms": 1478
+      }
+    }
+  },
+  "safety_car": {
+    "deployments": 25,
+    "decisions": 432,
+    "boxed_rate": 0.3402777777777778,
+    "metrics": {
+      "rate": {
+        "pr_auc": 0.3402777777777778,
+        "roc_auc": 0.5,
+        "brier": 0.22801731368808936,
+        "log_loss": 0.648716708501681,
+        "accuracy@0.5": 0.6597222222222222
+      },
+      "tyre_rule": {
+        "pr_auc": 0.5207771568196157,
+        "roc_auc": 0.7252655448144172,
+        "brier": 0.20957332197824488,
+        "log_loss": 0.6059696172002618,
+        "accuracy@0.5": 0.6643518518518519
+      },
+      "model": {
+        "pr_auc": 0.7491297170289459,
+        "roc_auc": 0.8569041651748419,
+        "brier": 0.13911112901131914,
+        "log_loss": 0.4389992107770159,
+        "accuracy@0.5": 0.7939814814814815
+      }
+    }
+  }
+}

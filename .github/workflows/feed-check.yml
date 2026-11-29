@@ -1,0 +1,19 @@
+# Can a GitHub-hosted runner reach F1's live-timing feed? (Some cloud IPs get 403.)
+name: feed-check
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Public IP
+        run: curl -s -4 https://ifconfig.me; echo
+      - name: Live-timing endpoints
+        run: |
+          for i in 1 2 3; do
+            echo "negotiate: $(curl -s -o /dev/null -w '%{http_code}' -X POST 'https://livetiming.formula1.com/signalrcore/negotiate?negotiateVersion=1')"
+            echo "static:    $(curl -s -o /dev/null -w '%{http_code}' https://livetiming.formula1.com/static/SessionInfo.json)"
+            sleep 5
+          done
